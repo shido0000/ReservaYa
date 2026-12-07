@@ -1,0 +1,276 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Plan {
+  FREE
+  PRO
+  ENTERPRISE
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  STAFF
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  ATTENDED
+  NO_SHOW
+  CANCELLED
+  CONFLICTED
+}
+
+model User {
+  id            String         @id @default(cuid())
+  email         String         @unique
+  phone         String?        @unique
+  passwordHash  String
+  name          String
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  memberships   Membership[]
+  businesses    Business[]
+  refreshTokens RefreshToken[]
+  auditLogs     AuditLog[]
+}
+
+model Business {
+  id                 String              @id @default(cuid())
+  name               String
+  slug               String              @unique
+  plan               Plan                @default(FREE)
+  planExpiresAt      DateTime?
+  ownerId            String
+  owner              User                @relation(fields: [ownerId], references: [id])
+  currency           String              @default("CUP")
+  timezone           String              @default("America/Havana")
+  onboardedAt        DateTime?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  memberships        Membership[]
+  subscriptions      Subscription[]
+  employees          Employee[]
+  services           Service[]
+  schedules          Schedule[]
+  blocks             Block[]
+  clients            Client[]
+  appointments       Appointment[]
+  publicBookingToken PublicBookingToken?
+  auditLogs          AuditLog[]
+  syncQueue          SyncQueue[]
+
+  @@index([plan])
+}
+
+model Membership {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  role       Role     @default(STAFF)
+  employeeId String?  @unique
+  employee   Employee? @relation(fields: [employeeId], references: [id])
+  createdAt  DateTime @default(now())
+
+  @@unique([userId, businessId])
+  @@index([businessId])
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model Subscription {
+  id               String          @id @default(cuid())
+  businessId       String
+  business         Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  plan             Plan
+  status           String          @default("ACTIVE")
+  startedAt        DateTime        @default(now())
+  expiresAt        DateTime?
+  activationCodeId String?         @unique
+  activationCode   ActivationCode? @relation(fields: [activationCodeId], references: [id])
+
+  @@index([businessId])
+}
+
+model ActivationCode {
+  id               String         @id @default(cuid())
+  code             String         @unique
+  plan             Plan
+  durationDays     Int
+  usedAt           DateTime?
+  usedByBusinessId String?
+  subscription     Subscription?
+  createdAt        DateTime       @default(now())
+
+  @@index([plan, usedAt])
+}
+
+model AuditLog {
+  id        String    @id @default(cuid())
+  businessId String?
+  business  Business? @relation(fields: [businessId], references: [id])
+  userId    String?
+  user      User?     @relation(fields: [userId], references: [id])
+  action    String
+  entity    String
+  entityId  String?
+  payload   Json?
+  ip        String?
+  createdAt DateTime  @default(now())
+
+  @@index([businessId, createdAt])
+  @@index([userId])
+}
+
+model SyncQueue {
+  id              String   @id @default(cuid())
+  businessId      String
+  business        Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  clientMutationId String
+  entity          String
+  operation       String
+  payload         Json
+  appliedAt       DateTime @default(now())
+
+  @@unique([businessId, clientMutationId])
+  @@index([businessId, appliedAt])
+}
+
+model Employee {
+  id         String       @id @default(cuid())
+  businessId String
+  business   Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name       String
+  color      String       @default("#3B82F6")
+  isActive   Boolean      @default(true)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+  membership Membership?
+  appointments Appointment[]
+  schedules  Schedule[]
+  blocks     Block[]
+
+  @@index([businessId])
+}
+
+model Service {
+  id         String       @id @default(cuid())
+  businessId String
+  business   Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name       String
+  durationMin Int
+  priceCUP   Float        @default(0)
+  priceUSD   Float        @default(0)
+  isActive   Boolean      @default(true)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+  appointments Appointment[]
+
+  @@index([businessId])
+}
+
+model Schedule {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  employeeId String?
+  employee   Employee? @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  dayOfWeek  Int
+  openTime   String
+  closeTime  String
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([businessId, dayOfWeek])
+  @@index([employeeId])
+}
+
+model Block {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  employeeId String?
+  employee   Employee? @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  startAt    DateTime
+  endAt      DateTime
+  reason     String
+  createdAt  DateTime @default(now())
+
+  @@index([businessId, startAt])
+  @@index([employeeId, startAt])
+}
+
+model Client {
+  id         String       @id @default(cuid())
+  businessId String
+  business   Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name       String
+  phone      String
+  email      String?
+  notes      String?
+  tags       String[]
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+  appointments Appointment[]
+
+  @@index([businessId])
+  @@unique([businessId, phone])
+}
+
+model Appointment {
+  id              String            @id @default(cuid())
+  businessId      String
+  business        Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  clientId        String
+  client          Client            @relation(fields: [clientId], references: [id])
+  employeeId      String
+  employee        Employee          @relation(fields: [employeeId], references: [id])
+  serviceId       String
+  service         Service           @relation(fields: [serviceId], references: [id])
+  startAt         DateTime
+  durationMin     Int
+  status          AppointmentStatus @default(PENDING)
+  notes           String?
+  priceCUP        Float             @default(0)
+  priceUSD        Float             @default(0)
+  paymentMethod   String?
+  paidCUP         Float?
+  code            String?           @unique
+  clientMutationId String
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@unique([businessId, clientMutationId])
+  @@index([businessId, startAt])
+  @@index([employeeId, startAt])
+  @@index([businessId, status])
+}
+
+model PublicBookingToken {
+  id         String   @id @default(cuid())
+  businessId String   @unique
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  slug       String   @unique
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+}

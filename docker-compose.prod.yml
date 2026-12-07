@@ -1,0 +1,100 @@
+# Compose de producción — ReservaYa
+# Uso: docker compose -f docker-compose.prod.yml --env-file .env.prod up -d
+#
+# Servicios: caddy (HTTPS automático) → web/landing (nginx) + api (Fastify) → db (Postgres 16)
+# Backup diario: servicio `dbbackup` corre scripts/backup.sh dentro de un ciclo de cron
+# (wrapper con busybox crond) y escribe en el volumen /backups del host.
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    # Sin puertos publicados: solo accesible dentro de la red de compose.
+
+  dbbackup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./scripts/backup.sh:/usr/local/bin/backup.sh:ro
+      - ${BACKUP_DIR:-/backups}:/backups
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - |
+        chmod +x /usr/local/bin/backup.sh
+        echo '0 3 * * * /usr/local/bin/backup.sh' > /etc/crontabs/root
+        crond -f -l 2
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    restart: unless-stopped
+    env_file: .env.prod
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}?schema=public
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3000/health/ready || exit 1']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - api
+
+  landing:
+    build:
+      context: .
+      dockerfile: docker/landing.Dockerfile
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    environment:
+      WEB_DOMAIN: ${WEB_DOMAIN:-reservaya.app}
+      APP_DOMAIN: ${APP_DOMAIN:-app.reservaya.app}
+      API_DOMAIN: ${API_DOMAIN:-api.reservaya.app}
+    volumes:
+      - ./docker/Caddyfile.prod:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+      - web
+      - landing
+
+volumes:
+  db_data:
+  caddy_data:
+  caddy_config:

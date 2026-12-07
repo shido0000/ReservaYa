@@ -1,0 +1,8 @@
+process.env.NODE_ENV = 'test'
+process.env.DATABASE_URL = 'postgresql://postgres:postgres@127.0.0.1:5433/reservaya_test'
+process.env.JWT_ACCESS_SECRET = 'test-access-secret-0123456789abcdef0123456789abcdef'
+process.env.JWT_REFRESH_SECRET = 'test-refresh-secret-0123456789abcdef0123456789abcdef'
+process.env.JWT_ACCESS_EXPIRES = '15m'
+process.env.JWT_REFRESH_EXPIRES = '30d'
+process.env.CORS_ORIGIN = 'http://localhost:5173'
+process.env.LOG_LEVEL = 'silent'

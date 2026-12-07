@@ -1,0 +1,29 @@
+# HTTPS automático (Let's Encrypt) gestionado por Caddy.
+# Dominios configurables vía variables de entorno del contenedor:
+#   APP_DOMAIN  → la aplicación (React, PWA)        p. ej. app.reservaya.app
+#   API_DOMAIN  → la API (Fastify)                  p. ej. api.reservaya.app
+#   WEB_DOMAIN  → la landing de venta               p. ej. reservaya.app
+
+{$WEB_DOMAIN} {
+	reverse_proxy landing:80
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+}
+
+{$APP_DOMAIN} {
+	reverse_proxy web:80
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+	}
+}
+
+{$API_DOMAIN} {
+	reverse_proxy api:3000
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+	}
+}
