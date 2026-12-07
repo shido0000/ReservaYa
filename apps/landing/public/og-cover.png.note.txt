@@ -1,0 +1,2 @@
+Sustituir por og-cover.png real (1200x630): captura de la agenda con logo.
+Placeholder documentado para no subir binarios generados al repo.

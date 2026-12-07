@@ -1,0 +1,23 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy vía SSH en el VPS
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          script: |
+            cd /opt/reservaya
+            ./scripts/deploy.sh
+      # Requisitos:
+      #  - VPS con el repo clonado en /opt/reservaya y .env.prod configurado
+      #  - Secrets en GitHub: DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY
+      #  - El usuario SSH necesita permiso para ejecutar docker sin sudo

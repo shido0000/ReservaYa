@@ -1,0 +1,41 @@
+FROM node:20-alpine AS builder
+
+RUN corepack enable
+
+WORKDIR /app
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/api/package.json ./apps/api/
+COPY packages/shared/package.json ./packages/shared/
+
+RUN pnpm install --frozen-lockfile
+
+COPY tsconfig.base.json ./
+COPY apps/api ./apps/api
+COPY packages/shared ./packages/shared
+
+RUN pnpm --filter @reservaya/shared build && pnpm --filter @reservaya/api build
+
+FROM node:20-alpine AS runner
+
+ENV NODE_ENV=production
+
+RUN addgroup -S reservaya && adduser -S reservaya -G reservaya
+
+WORKDIR /app
+
+COPY --from=builder /app/package.json /app/pnpm-lock.yaml /app/pnpm-workspace.yaml ./
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/apps/api/package.json ./apps/api/package.json
+COPY --from=builder /app/apps/api/node_modules ./apps/api/node_modules
+COPY --from=builder /app/apps/api/dist ./apps/api/dist
+COPY --from=builder /app/apps/api/prisma ./apps/api/prisma
+COPY --from=builder /app/packages/shared ./packages/shared
+
+USER reservaya
+
+EXPOSE 3000
+
+WORKDIR /app/apps/api
+
+CMD ["node", "dist/server.js"]
